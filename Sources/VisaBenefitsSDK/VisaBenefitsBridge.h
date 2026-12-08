@@ -15,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setBridgeComponent:(id<BridgeComponent>)component;
 - (void)launchBookingBash:(NSString *)encryptedPayload :(NSString *) callback;
 - (void)launchBookingBashWithEnv:(NSString *)encryptedPayload :(NSString *) callback :(NSString *) environment;
+- (void)trackEvents:(NSString *)eventName :(NSString *)eventAttributes;
 
 @end
 

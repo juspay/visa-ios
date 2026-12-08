@@ -5,22 +5,30 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
   semantic-version:
     runs-on: ubuntu-latest
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Get commit message
         id: commit
         run: |
           COMMIT_MSG=$(git log -1 --pretty=%B)
-          echo "message=$COMMIT_MSG" >> $GITHUB_OUTPUT
+          {
+            echo "message<<EOF"
+            echo "$COMMIT_MSG"
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
           echo "Commit message: $COMMIT_MSG"
 
       - name: Get latest tag
@@ -32,9 +40,9 @@ jobs:
 
       - name: Determine version bump type
         id: version
+        env:
+          COMMIT_MSG: ${{ steps.commit.outputs.message }}
         run: |
-          COMMIT_MSG="${{ steps.commit.outputs.message }}"
-          
           # Check commit message format and determine version bump
           if [[ $COMMIT_MSG =~ ^break:.*|^feat!:.*|BREAKING[[:space:]]CHANGE ]]; then
             BUMP_TYPE="major"
@@ -59,9 +67,10 @@ jobs:
       - name: Bump version and create tag
         id: bump
         if: steps.version.outputs.bump_type != 'none'
+        env:
+          BUMP_TYPE: ${{ steps.version.outputs.bump_type }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BUMP_TYPE="${{ steps.version.outputs.bump_type }}"
-          
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
@@ -81,24 +90,21 @@ jobs:
           # Amend commit to add [skip ci]
           git commit --amend -m "chore: bump version to v$NEW_VERSION [skip ci]"
           
-          # Push commit and tag
-          git push origin main
-          git push origin "v$NEW_VERSION"
+          # Push commit and tag (checkout does not persist credentials, so authenticate explicitly)
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)" \
+            push origin main "v$NEW_VERSION"
           
           echo "✅ Successfully bumped version to $NEW_VERSION and pushed tag v$NEW_VERSION"
           echo "new_version=v$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Create GitHub Release
         if: steps.version.outputs.bump_type != 'none'
-        uses: actions/create-release@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.bump.outputs.new_version }}
-          release_name: Release ${{ steps.bump.outputs.new_version }}
-          body: |
-            Release ${{ steps.bump.outputs.new_version }}
-            
-            Commit: ${{ steps.commit.outputs.message }}
-          draft: false
-          prerelease: false
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+          COMMIT_MSG: ${{ steps.commit.outputs.message }}
+        run: |
+          gh release create "$NEW_VERSION" \
+            --title "Release $NEW_VERSION" \
+            --notes "$(printf 'Release %s\n\nCommit: %s' "$NEW_VERSION" "$COMMIT_MSG")" \
+            --verify-tag
