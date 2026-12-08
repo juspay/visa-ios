@@ -13,6 +13,8 @@ typedef HyperSDKCallback VisaBenefitsCallback;
 
 typedef HyperEventsCallback VisaBenefitsEventsCallback;
 
+typedef void (^VisaBenefitsAnalyticsCallback)(NSString *eventName, NSDictionary<NSString *, id> *eventAttributes);
+
 @protocol VisaBenefitsDelegate <HyperDelegate>
 
 @end
@@ -24,6 +26,8 @@ typedef HyperEventsCallback VisaBenefitsEventsCallback;
 @property (nonatomic, assign) BOOL shouldUseViewController;
 
 - (instancetype _Nonnull)initWithClientId:(NSString * _Nonnull)clientId region:(NSString * _Nonnull)region;
+
++ (void)trackEventsWithCallback:(VisaBenefitsAnalyticsCallback _Nullable)callback NS_SWIFT_NAME(trackEventsWithCallback(_:));
 
 - (void)initiate:(UIViewController * _Nonnull)viewController payload:(NSDictionary * _Nonnull)sdkPayload callback:(VisaBenefitsCallback _Nonnull)callback;
 

@@ -10,6 +10,8 @@
 
 #define VB_LOG(fmt, ...) NSLog(@"[VisaBenefits] " fmt, ##__VA_ARGS__)
 
+static VisaBenefitsAnalyticsCallback _Nullable analyticsCallback;
+
 @interface VisaBenefits()
 
 @property (nonatomic, strong) NSString *clientId;
@@ -24,6 +26,37 @@
 @end
 
 @implementation VisaBenefits
+
++ (void)trackEventsWithCallback:(VisaBenefitsAnalyticsCallback)callback {
+    @synchronized(self) {
+        analyticsCallback = [callback copy];
+    }
+}
+
++ (void)dispatchAnalyticsEvent:(NSString *)eventName attributes:(NSDictionary<NSString *, id> *)eventAttributes {
+    VisaBenefitsAnalyticsCallback callback;
+    @synchronized(self) {
+        callback = [analyticsCallback copy];
+    }
+
+    if (!callback) {
+        return;
+    }
+
+    void (^deliverEvent)(void) = ^{
+        @try {
+            callback(eventName, eventAttributes);
+        } @catch (NSException *exception) {
+            VB_LOG(@"Analytics callback failed for event '%@': %@", eventName, exception);
+        }
+    };
+
+    if ([NSThread isMainThread]) {
+        deliverEvent();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), deliverEvent);
+    }
+}
 
 - (instancetype)initWithClientId:(NSString *)clientId region:(NSString *)region {
     self = [super init];
