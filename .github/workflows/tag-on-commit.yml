@@ -11,13 +11,24 @@ permissions:
 jobs:
   semantic-version:
     runs-on: ubuntu-latest
+    environment: production
     
     steps:
+      # The app must be installed on this repository with Contents: read and write,
+      # and must be allowed to bypass the main branch protection rules.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HYPER_SDK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HYPER_SDK_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           persist-credentials: false
 
       - name: Get commit message
@@ -69,8 +80,9 @@ jobs:
         if: steps.version.outputs.bump_type != 'none'
         env:
           BUMP_TYPE: ${{ steps.version.outputs.bump_type }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
@@ -87,12 +99,17 @@ jobs:
             exit 1
           fi
           
-          # Amend commit to add [skip ci]
+          # The script tags the initial commit. Retag after amending so the tag
+          # points to the exact commit pushed to main.
+          git tag -d "v$NEW_VERSION"
           git commit --amend -m "chore: bump version to v$NEW_VERSION [skip ci]"
+          git tag -a "v$NEW_VERSION" -m "Release v$NEW_VERSION"
           
-          # Push commit and tag (checkout does not persist credentials, so authenticate explicitly)
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)" \
-            push origin main "v$NEW_VERSION"
+          # Push both refs atomically so a rejected branch push cannot leave an orphan tag.
+          AUTH=$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w 0)
+          echo "::add-mask::$AUTH"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+            push --atomic origin HEAD:refs/heads/main "refs/tags/v$NEW_VERSION"
           
           echo "✅ Successfully bumped version to $NEW_VERSION and pushed tag v$NEW_VERSION"
           echo "new_version=v$NEW_VERSION" >> $GITHUB_OUTPUT
@@ -100,7 +117,7 @@ jobs:
       - name: Create GitHub Release
         if: steps.version.outputs.bump_type != 'none'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
           COMMIT_MSG: ${{ steps.commit.outputs.message }}
         run: |
