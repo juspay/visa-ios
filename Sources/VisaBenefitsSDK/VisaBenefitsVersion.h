@@ -3,12 +3,12 @@
 //  VisaBenefitsSDK
 //
 //  Auto-generated from VERSION file - DO NOT EDIT
-//  Version: 1.2.2
+//  Version: 1.2.3
 //
 
 #import <Foundation/Foundation.h>
 
-#define VISA_BENEFITS_SDK_VERSION @"1.2.2"
+#define VISA_BENEFITS_SDK_VERSION @"1.2.3"
 
 NS_ASSUME_NONNULL_BEGIN
 
